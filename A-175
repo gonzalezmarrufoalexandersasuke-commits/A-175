@@ -1,0 +1,223 @@
+-- =============================================================================
+-- SCRIPT AVANZADO REESCRITO: ENTIDAD A-175 (VERSIÓN ACTUALIZADA)
+-- =============================================================================
+local Players = game:GetService("Players")
+local CollectionService = game:GetService("CollectionService")
+local RunService = game:GetService("RunService")
+local TweenService = game:GetService("TweenService")
+
+local localPlayer = Players.LocalPlayer
+local personaje = localPlayer.Character or localPlayer.CharacterAdded:Wait()
+local Camara = workspace.CurrentCamera
+
+-- PARÁMETROS CONFIGURADOS
+local TEXTURA_ID = "rbxassetid://133531098264453"
+local TAMANO_ENTIDAD = Vector3.new(12, 12, 0.2)
+local VELOCIDAD_ULTRA = 430
+
+-- AUDIOS
+local AUDIO_ADVERTENCIA = "rbxassetid://12971875415"
+local AUDIO_PARPADEO_LUCES = "rbxassetid://130563172782113"
+local AUDIO_MOVIMIENTO = "rbxassetid://84864462000645"
+local AUDIO_BUSQUEDA = "rbxassetid://9119634456"
+
+-- LOCALIZAR CONTENEDOR DE SALAS ACTUALIZADO
+local currentRooms = workspace:FindFirstChild("CurrentRooms") or workspace:WaitForChild("Rooms", 10)
+if not currentRooms then
+    error("[A-175 Error]: No se encontró el contenedor de habitaciones (CurrentRooms/Rooms).")
+end
+
+-- Detener instancias duplicadas anteriores
+for _, v in ipairs(workspace:GetChildren()) do
+    if v.Name == "IA_A175" then v:Destroy() end
+end
+
+-- DETECTAR SPAWN DINÁMICO
+local salaInicial = currentRooms:GetChildren()[1]
+if not salaInicial then error("[A-175 Error]: No hay salas cargadas en el mapa.") end
+local puntoSpawn = salaInicial:FindFirstChild("RoomStart") or salaInicial:FindFirstChildOfClass("BasePart")
+local posicionSpawn = puntoSpawn and puntoSpawn.CFrame or CFrame.new(0, 5, 0)
+
+-- CREACIÓN DE A-175
+local entidad = Instance.new("Part")
+entidad.Name = "IA_A175"
+entidad.Size = TAMANO_ENTIDAD
+entidad.Transparency = 1
+entidad.Anchored = true
+entidad.CanCollide = false
+entidad.CFrame = posicionSpawn * CFrame.new(0, 3, 0)
+entidad.Parent = workspace
+
+-- EFECTO LUZ AZUL-MORADO MIGRADO A ELEMENTOS MODERNOS
+local attachmentLuz = Instance.new("Attachment", entidad)
+local luzEntidad = Instance.new("PointLight")
+luzEntidad.Color = Color3.fromRGB(130, 0, 255)
+luzEntidad.Brightness = 6
+luzEntidad.Range = 45
+luzEntidad.Parent = attachmentLuz
+
+local decalFrente = Instance.new("Decal")
+decalFrente.Texture = TEXTURA_ID; decalFrente.Face = Enum.NormalId.Front; decalFrente.Parent = entidad
+local decalAtras = Instance.new("Decal")
+decalAtras.Texture = TEXTURA_ID; decalAtras.Face = Enum.NormalId.Back; decalAtras.Parent = entidad
+
+-- SISTEMA INTEGRADO DE GLITCH
+local anguloGlitch = 0
+local offsetGlitch = Vector3.new(0,0,0)
+
+task.spawn(function()
+    while entidad and entidad.Parent do
+        anguloGlitch = math.random(-45, 45)
+        offsetGlitch = Vector3.new(math.random(-2, 2), math.random(-2, 2), math.random(-2, 2))
+        task.wait(0.05)
+    end
+end)
+
+-- VERIFICACIÓN MODERNA DE AGACHADO (Detección por físicas y estados)
+local function verificarCrouch(char)
+    if not char then return false end
+    local hum = char:FindFirstChildOfClass("Humanoid")
+    if char:GetAttribute("Crouching") == true or char:GetAttribute("IsCrouched") == true then return true end
+    if hum and (hum.WalkSpeed < 9 or hum.HipHeight < 1) then return true end
+    return false
+end
+
+-- ESCANEO SEGURO DE ARMARIOS
+local function enEscondite(char)
+    if char:GetAttribute("Hidden") == true or char:GetAttribute("Hiding") == true then return true end
+    if char:FindFirstChild("InCloset") or char:FindFirstChild("Escondido") then return true end
+    return false
+end
+
+-- EFECTOS DE PARPADEO Y SONIDOS INICIALES
+task.spawn(function()
+    local sonidoAdv = Instance.new("Sound", workspace.CurrentCamera)
+    sonidoAdv.SoundId = AUDIO_ADVERTENCIA; sonidoAdv.Volume = 3; sonidoAdv:Play()
+    
+    task.wait(1.5)
+    
+    local copiaAdv = Instance.new("Sound", workspace.CurrentCamera)
+    copiaAdv.SoundId = AUDIO_ADVERTENCIA; copiaAdv.Volume = 3; copiaAdv:Play()
+    
+    local sonidoLuces = Instance.new("Sound", workspace.CurrentCamera)
+    sonidoLuces.SoundId = AUDIO_PARPADEO_LUCES; sonidoLuces.Volume = 2; sonidoLuces:Play()
+    
+    -- Parpadeo moderno iterando sobre los descendientes de la sala actual
+    for _, sala in ipairs(currentRooms:GetChildren()) do
+        for _, luz in ipairs(sala:GetDescendants()) do
+            if luz:IsA("Light") then
+                task.spawn(function()
+                    for i = 1, 4 do
+                        luz.Enabled = false; task.wait(0.1)
+                        luz.Enabled = true; task.wait(0.1)
+                    end
+                end)
+            end
+        end
+    end
+    task.wait(3)
+    sonidoAdv:Destroy(); copiaAdv:Destroy(); sonidoLuces:Destroy()
+end)
+
+-- TEMBLOR DE CÁMÁRA POR RENDERSTEPPED OPTIMIZADO
+local conexionTemblor = RunService.RenderStepped:Connect(function()
+    if not entidad or not entidad.Parent or not personaje:FindFirstChild("HumanoidRootPart") then return end
+    local dist = (entidad.Position - personaje.HumanoidRootPart.Position).Magnitude
+    if dist < 120 then
+        local intensidad = math.clamp((120 - dist) / 40, 0, 1.5)
+        Camara.CFrame = Camara.CFrame * CFrame.new(math.random(-10, 10) * 0.005 * intensidad, math.random(-10, 10) * 0.005 * intensidad, 0)
+    end
+end)
+
+-- LÓGICA DE MOVIMIENTO ÚNICO Y ACECHO ESTÁTICO
+task.spawn(function()
+    task.wait(3.5)
+    local sonidoMove = Instance.new("Sound", entidad)
+    sonidoMove.SoundId = AUDIO_MOVIMIENTO; sonidoMove.Volume = 3; sonidoMove.Looped = true; sonidoMove:Play()
+
+    -- Obtener salas ordenadas numéricamente
+    local listaSalas = {}
+    for _, s in ipairs(currentRooms:GetChildren()) do table.insert(listaSalas, s) end
+    table.sort(listaSalas, function(a, b) return (tonumber(a.Name) or 0) < (tonumber(b.Name) or 0) end)
+
+    -- Función nativa de traslación
+    local function moverA(destino)
+        local alpha = 0
+        local posInicial = entidad.Position
+        local dist = (destino - posInicial).Magnitude
+        local duracion = dist / VELOCIDAD_ULTRA
+        
+        local startTime = os.clock()
+        while os.clock() - startTime < duracion do
+            if not entidad or not entidad.Parent then break end
+            local delta = (os.clock() - startTime) / duracion
+            local nuevaPos = posInicial:Lerp(destino, delta)
+            entidad.CFrame = CFrame.lookAt(nuevaPos, destino) * CFrame.Angles(0, math.rad(anguloGlitch), 0) * CFrame.new(offsetGlitch)
+            RunService.Heartbeat:Wait()
+        end
+    end
+
+    -- Recorrer el mapa (1 sola pasada)
+    for _, sala in ipairs(listaSalas) do
+        if not entidad or not entidad.Parent then break end
+        
+        -- Escaneo de la sala del jugador actual
+        local jugadorAqui = false
+        local root = personaje:FindFirstChild("HumanoidRootPart")
+        if root and (root.Position - (sala:FindFirstChild("Floor") and sala.Floor.Position or root.Position)).Magnitude < 50 then
+            jugadorAqui = true
+        end
+
+        -- MECÁNICA DE ACECHO EN ARMARIOS (ZONA DEL JUGADOR)
+        if jugadorAqui then
+            sonidoMove:Stop()
+            
+            -- Detectar armarios del sistema moderno
+            local armarios = {}
+            for _, obj in ipairs(sala:GetDescendants()) do
+                if obj.Name:lower():find("closet") or obj.Name:lower():find("armario") or obj.Name:lower():find("wardrobe") then
+                    if obj:IsA("BasePart") or obj:IsA("Model") then table.insert(armarios, obj) end
+                end
+            end
+
+            -- Buscar consecutivamente en un máximo de 3 armarios
+            local conteoBuscado = math.min(#armarios, 3)
+            if conteoBuscado > 0 then
+                for i = 1, conteoBuscado do
+                    local armario = armarios[i]
+                    local targetPos = armario:IsA("Model") and (armario.PrimaryPart and armario.PrimaryPart.Position or armario:FindFirstChildOfClass("BasePart").Position) or armario.Position
+                    
+                    moverA(targetPos + Vector3.new(0, 3, 4)) -- Se posiciona al frente
+                    
+                    local sonidoBusqueda = Instance.new("Sound", entidad)
+                    sonidoBusqueda.SoundId = AUDIO_BUSQUEDA; sonidoBusqueda.Volume = 4; sonidoBusqueda:Play()
+                    task.wait(2.2) -- Tiempo quieto buscando
+                    sonidoBusqueda:Destroy()
+
+                    -- EVALUACIÓN DE CONDICIÓN
+                    if enEscondite(personaje) or (root.Position - entidad.Position).Magnitude < 15 then
+                        if not verificarCrouch(personaje) then
+                            -- Si no está agachado o se mueve sin control, muere
+                            local hum = personaje:FindFirstChildOfClass("Humanoid")
+                            if hum then hum.Health = 0 end
+                            break
+                        end
+                    end
+                end
+            end
+            sonidoMove:Play()
+        end
+
+        -- Movimiento regular hacia la puerta o fin de sala
+        local nodoFinal = sala:FindFirstChild("Door") or sala:FindFirstChild("RoomEnd") or sala:FindFirstChild("Floor")
+        if nodoFinal then
+            local posNodo = nodoFinal:IsA("Model") and (nodoFinal.PrimaryPart and nodoFinal.PrimaryPart.Position or nodoFinal:FindFirstChildOfClass("BasePart").Position) or nodoFinal.Position
+            moverA(posNodo + Vector3.new(0, 3, 0))
+        end
+    end
+
+    -- Finalización del ciclo de vida de A-175
+    conexionTemblor:Disconnect()
+    sonidoMove:Destroy()
+    if entidad then entidad:Destroy() end
+end)
